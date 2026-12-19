@@ -22,19 +22,32 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Configurar Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
+
+      - name: Localizar projeto Gradle
+        id: locate
+        run: |
+          FILE=$(find . -type f -name gradlew -print -quit)
+          if [ -z "$FILE" ]; then
+            echo "ERRO: gradlew não encontrado!"
+            exit 1
+          fi
+          DIR=$(dirname "$FILE")
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+          echo "Projeto encontrado em: $DIR"
 
       - name: Dar permissão ao Gradle
+        working-directory: ${{ steps.locate.outputs.dir }}
         run: chmod +x gradlew
 
       - name: Compilar APK
+        working-directory: ${{ steps.locate.outputs.dir }}
         run: ./gradlew assembleDebug --stacktrace
 
-      - name: Enviar APK compilado
+      - name: Enviar APK
         uses: actions/upload-artifact@v4
         with:
           name: VMRenderer-APK
