@@ -15,41 +15,46 @@ permissions:
 
 jobs:
   build:
+    name: Build VMRenderer
     runs-on: ubuntu-latest
 
     steps:
       - name: Baixar repositório
         uses: actions/checkout@v4
 
-      - name: Configurar Java
+      - name: Configurar Java 17
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Localizar projeto Gradle
-        id: locate
-        run: |
-          FILE=$(find . -type f -name gradlew -print -quit)
-          if [ -z "$FILE" ]; then
-            echo "ERRO: gradlew não encontrado!"
-            exit 1
-          fi
-          DIR=$(dirname "$FILE")
-          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
-          echo "Projeto encontrado em: $DIR"
+      - name: Configurar Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
 
-      - name: Dar permissão ao Gradle
-        working-directory: ${{ steps.locate.outputs.dir }}
-        run: chmod +x gradlew
+      - name: Instalar componentes Android
+        run: |
+          yes | sdkmanager --licenses || true
+          sdkmanager \
+            "platforms;android-34" \
+            "build-tools;34.0.0" \
+            "cmake;3.22.1" \
+            "ndk;26.1.10909125"
+
+      - name: Verificar projeto
+        run: |
+          test -f project_v2c/settings.gradle.kts
+          test -f project_v2c/app/build.gradle.kts
+          echo "Estrutura do projeto encontrada!"
 
       - name: Compilar APK
-        working-directory: ${{ steps.locate.outputs.dir }}
-        run: ./gradlew assembleDebug --stacktrace
+        working-directory: project_v2c
+        run: gradle assembleDebug --stacktrace
 
-      - name: Enviar APK
+      - name: Publicar APK
         uses: actions/upload-artifact@v4
         with:
           name: VMRenderer-APK
-          path: '**/build/outputs/apk/**/*.apk'
+          path: project_v2c/app/build/outputs/apk/**/*.apk
           if-no-files-found: error
