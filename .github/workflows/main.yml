@@ -29,17 +29,19 @@ jobs:
 
       - name: Baixar arquivos da Release
         run: |
-          gh release download -R "$GITHUB_REPOSITORY" -p '*.apk' -p '*.zip' --clobber
+          gh release download -R "$GITHUB_REPOSITORY" -p '*.apk' -p 'project_v3*.zip' --clobber
           echo "Baixado:"; ls -lh *.apk *.zip
           APK="$(ls *.apk | head -1)"
           mv "$APK" jogo.apk
           mkdir -p _src
-          for z in *.zip; do unzip -q -o "$z" -d _src; done
+          Z="$(ls project_v3*.zip | sort | tail -1)"
+          echo "Usando projeto: $Z"
+          unzip -q -o "$Z" -d _src
 
       - name: Localizar projeto
         id: proj
         run: |
-          S="$(find _src -name settings.gradle.kts | head -1)"
+          S="$(find _src -name settings.gradle.kts | sort | tail -1)"
           if [ -z "$S" ] || [ ! -f "$(dirname "$S")/merge.py" ]; then
             echo "settings.gradle.kts ou merge.py nao encontrado no ZIP da Release. Conteudo:"
             find _src -maxdepth 3 | head -60
@@ -55,7 +57,8 @@ jobs:
           mkdir -p dex
           REL="$(find app/build/outputs/apk/release -name '*.apk' | head -1)"
           unzip -q -o "$REL" 'classes*.dex' -d dex
-          ls dex
+          mkdir -p nat && unzip -q -o "$REL" 'lib/arm64-v8a/*.so' -d nat
+          ls dex nat/lib/arm64-v8a
 
       - name: Juntar e assinar
         working-directory: ${{ steps.proj.outputs.dir }}
