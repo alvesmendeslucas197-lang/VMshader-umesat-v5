@@ -1,78 +1,44 @@
 name: Juntar VMshader v2
-
 on: workflow_dispatch
-
 permissions:
   contents: read
-
 jobs:
   apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
-
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
-
-      - name: Instalar plataforma, NDK e CMake
+      # NOVO: o projeto compila C++ (NDK + CMake)
+      - name: Instalar NDK e CMake
         run: |
           SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           SDKM="$(ls -d "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)"
           yes | "$SDKM" --sdk_root="$SDK_ROOT" --licenses > /dev/null || true
-          "$SDKM" --sdk_root="$SDK_ROOT" --install \
-            "platforms;android-34" "build-tools;34.0.0" \
-            "cmake;3.22.1" "ndk;26.1.10909125"
-
+          "$SDKM" --sdk_root="$SDK_ROOT" --install "platforms;android-34" "build-tools;34.0.0" "cmake;3.22.1" "ndk;26.1.10909125"
       - name: Baixar arquivos da Release
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download -R "$GITHUB_REPOSITORY" -p '*.apk' -p 'project_v3*.zip' --clobber
-          echo "Baixado:"; ls -lh *.apk *.zip
-          APK="$(ls *.apk | head -1)"
-          mv "$APK" jogo.apk
-          mkdir -p _src
-          Z="$(ls project_v3*.zip | sort | tail -1)"
-          echo "Usando projeto: $Z"
-          unzip -q -o "$Z" -d _src
-
-      - name: Localizar projeto
-        id: proj
-        run: |
-          S="$(find _src -name settings.gradle.kts | sort | tail -1)"
-          if [ -z "$S" ] || [ ! -f "$(dirname "$S")/merge.py" ]; then
-            echo "settings.gradle.kts ou merge.py nao encontrado no ZIP da Release. Conteudo:"
-            find _src -maxdepth 3 | head -60
-            exit 1
-          fi
-          echo "dir=$(dirname "$S")" >> "$GITHUB_OUTPUT"
-          echo "Projeto em: $(dirname "$S")"
-
+          gh release download -R "$GITHUB_REPOSITORY" -p '*.apk' -p 'projeto-v2*.zip'
+          mv *.apk jogo.apk
+          unzip -q projeto-v2*.zip
       - name: Compilar a janela
-        working-directory: ${{ steps.proj.outputs.dir }}
         run: |
-          gradle --no-daemon --stacktrace :app:assembleRelease
-          mkdir -p dex
-          REL="$(find app/build/outputs/apk/release -name '*.apk' | head -1)"
-          unzip -q -o "$REL" 'classes*.dex' -d dex
-          mkdir -p nat && unzip -q -o "$REL" 'lib/arm64-v8a/*.so' -d nat
-          ls dex nat/lib/arm64-v8a
-
+          gradle --no-daemon :app:assembleRelease
+          mkdir dex
+          unzip -q app/build/outputs/apk/release/*.apk 'classes*.dex' -d dex
+          # NOVO: leva as bibliotecas nativas (.so) para o merge.py
+          mkdir nat
+          unzip -q app/build/outputs/apk/release/*.apk 'lib/arm64-v8a/*.so' -d nat
+          ls nat/lib/arm64-v8a
       - name: Juntar e assinar
-        working-directory: ${{ steps.proj.outputs.dir }}
         run: |
-          python3 merge.py "$GITHUB_WORKSPACE/jogo.apk" junto.apk
-          BT="$ANDROID_HOME/build-tools/34.0.0"
-          "$BT/zipalign" -p 4 junto.apk alinhado.apk
-          keytool -genkeypair -keystore k.jks -storepass 123456 -keypass 123456 \
-            -alias k -keyalg RSA -validity 10000 -dname CN=VMshader
-          "$BT/apksigner" sign --ks k.jks --ks-pass pass:123456 \
-            --out "$GITHUB_WORKSPACE/UmesatMod-VMshader.apk" alinhado.apk
-
+          python3 merge.py jogo.apk junto.apk
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $BT/zipalign -p 4 junto.apk alinhado.apk
+          keytool -genkeypair -keystore k.jks -storepass 123456 -keypass 123456 -alias k -keyalg RSA -validity 10000 -dname CN=VMshader
+          $BT/apksigner sign --ks k.jks --ks-pass pass:123456 --out UmesatMod-VMshader.apk alinhado.apk
       - uses: actions/upload-artifact@v4
-        with:
-          name: UmesatMod-VMshader
-          path: UmesatMod-VMshader.apk
-          if-no-files-found: error
+        with: { name: UmesatMod-VMshader, path: UmesatMod-VMshader.apk }
