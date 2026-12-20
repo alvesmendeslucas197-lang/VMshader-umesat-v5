@@ -46,19 +46,32 @@ jobs:
             "cmake;3.22.1" \
             "ndk;26.1.10909125"
 
+      - name: Localizar projeto Gradle
+        id: proj
+        run: |
+          SETTINGS="$(find . -name settings.gradle.kts -not -path '*/node_modules/*' | head -1)"
+          if [ -z "$SETTINGS" ]; then
+            echo "settings.gradle.kts nao encontrado. Estrutura do repositorio:"
+            find . -maxdepth 3 -not -path './.git/*' | head -80
+            exit 1
+          fi
+          DIR="$(dirname "$SETTINGS")"
+          echo "Projeto em: $DIR"
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+
       - name: Compilar APK debug
-        working-directory: project_v2c
+        working-directory: ${{ steps.proj.outputs.dir }}
         env:
           ANDROID_NDK_ROOT: ${{ env.ANDROID_HOME }}/ndk/26.1.10909125
         run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: Listar APKs gerados
-        run: find project_v2c/app/build/outputs/apk -name '*.apk' -exec ls -lh {} \;
+        run: find "${{ steps.proj.outputs.dir }}" -name '*.apk' -exec ls -lh {} \;
 
       - name: Enviar APK
         uses: actions/upload-artifact@v4
         with:
           name: VMRenderer-debug-apk
-          path: project_v2c/app/build/outputs/apk/debug/*.apk
+          path: ${{ steps.proj.outputs.dir }}/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
