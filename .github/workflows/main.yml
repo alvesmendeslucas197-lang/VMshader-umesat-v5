@@ -46,10 +46,17 @@ jobs:
             "cmake;3.22.1" \
             "ndk;26.1.10909125"
 
-      - name: Localizar projeto Gradle
+      - name: Localizar projeto Gradle (extrai o ZIP se preciso)
         id: proj
         run: |
-          SETTINGS="$(find . -name settings.gradle.kts -not -path '*/node_modules/*' | head -1)"
+          if [ -z "$(find . -name settings.gradle.kts -not -path './_src/*' | head -1)" ]; then
+            for z in $(find . -maxdepth 2 -name '*.zip' -not -path './.git/*'); do
+              echo "Extraindo $z"
+              mkdir -p _src
+              unzip -q -o "$z" -d _src
+            done
+          fi
+          SETTINGS="$(find . -name settings.gradle.kts -not -path './.git/*' | head -1)"
           if [ -z "$SETTINGS" ]; then
             echo "settings.gradle.kts nao encontrado. Estrutura do repositorio:"
             find . -maxdepth 3 -not -path './.git/*' | head -80
